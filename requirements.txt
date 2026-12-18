@@ -6,3 +6,4 @@ fastapi==0.141.1
 uvicorn==0.53.0
 pyarrow==26.0.1
 mlflow==3.18.0
+evidently==0.7.23
