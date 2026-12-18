@@ -36,3 +36,67 @@ Make sure `mlruns/` exists before starting the stack so Docker bind-mounts a dir
 if (-not (Test-Path "mlruns")) { New-Item -ItemType Directory -Path "mlruns" | Out-Null }
 docker compose up --build -d api mlflow
 docker compose ps
+```
+
+* **API Health Check:** `http://127.0.0.1:8000/health`
+* **Swagger UI (Interactive Docs):** `http://127.0.0.1:8000/docs`
+* **MLflow UI:** `http://127.0.0.1:5000` (check experiment `upi_fraud_mlops_monitoring`)
+
+### Run Containerized Drift & Retraining Checks
+
+```powershell
+# Normal stream (expected: retrain=False)
+docker compose --profile jobs run --rm monitor --stream-source stream_normal --drift-threshold 0.44
+
+# Drifted stream (expected: retrain=True, evaluates Challenger vs. Champion)
+docker compose --profile jobs run --rm monitor --stream-source stream_drifted --drift-threshold 0.44
+```
+
+Updated drift metadata is written to `data/processed/evidently_drift_summary.json`.
+
+## Local Development (Without Docker)
+
+```powershell
+$env:PYTHONUTF8 = "1"
+.\.venv\Scripts\python.exe -m uvicorn src.api:app --host 127.0.0.1 --port 8000
+```
+
+> `PYTHONUTF8=1` is recommended on Windows to prevent Unicode encoding errors with the Rupee (`₹`) symbol.
+
+## Testing & CI
+
+Smoke tests in `tests/test.py` (discovered via `pytest.ini`) verify:
+
+* The Champion bundle loads and scores a 22-feature DataFrame without shape errors.
+* The FastAPI `/health` endpoint returns `200 OK`.
+* `data/processed/evidently_drift_summary.json` contains valid `drift_share` and `drifted_columns` fields.
+
+Run locally:
+
+```powershell
+$env:PYTHONUTF8 = "1"
+.\.venv\Scripts\python.exe -m pytest -v tests\test.py
+```
+
+On every push or pull request to `main`/`master`, `.github/workflows/ci.yml`:
+
+1. Installs Python 3.12, `libgomp1` (for LightGBM), and dependencies.
+2. Runs `py_compile` on `src/api.py` and `src/monitor_and_retrain.py`.
+3. Executes `pytest -v tests/test.py`.
+4. Builds the Docker image (`docker build -t upi-fraud-detection-api:ci .`).
+
+## Project Structure
+
+```text
+├── .github/workflows/ci.yml      # GitHub Actions smoke tests & Docker build CI
+├── data/processed/               # Drift summary outputs (evidently_drift_summary.json)
+├── models/                       # Serialized 22-feature LightGBM bundle
+├── src/
+│   ├── api.py                    # FastAPI inference service
+│   └── monitor_and_retrain.py    # Evidently drift check & INR cost-gate retraining
+├── tests/test.py                 # Pytest smoke suite
+├── Dockerfile
+├── docker-compose.yml
+├── pytest.ini                    # Discovers tests/test.py
+└── requirements.txt
+```
