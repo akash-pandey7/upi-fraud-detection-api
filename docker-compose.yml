@@ -1,0 +1,63 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: upi-fraud-api
+    environment:
+      PYTHONUTF8: "1"
+      MLFLOW_TRACKING_URI: sqlite:///app/mlflow.db
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./models:/app/models
+      - ./data:/app/data
+      - ./mlflow.db:/app/mlflow.db
+      - ./mlruns:/app/mlruns
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  mlflow:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: upi-fraud-mlflow
+    environment:
+      PYTHONUTF8: "1"
+    command: >
+      mlflow ui
+      --backend-store-uri sqlite:////app/mlflow.db
+      --default-artifact-root /app/mlruns
+      --host 0.0.0.0
+      --port 5000
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./mlflow.db:/app/mlflow.db
+      - ./mlruns:/app/mlruns
+      - ./data:/app/data
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  monitor:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: upi-fraud-monitor
+    profiles: ["jobs"]
+    environment:
+      PYTHONUTF8: "1"
+      MLFLOW_TRACKING_URI: sqlite:///app/mlflow.db
+    volumes:
+      - ./models:/app/models
+      - ./data:/app/data
+      - ./mlflow.db:/app/mlflow.db
+      - ./mlruns:/app/mlruns
+    entrypoint: ["python", "src/monitor_and_retrain.py"]
+    command: ["--stream-source", "stream_drifted", "--drift-threshold", "0.44"]
