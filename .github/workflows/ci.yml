@@ -30,11 +30,20 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt pytest httpx
 
+      - name: Create smoke-test model bundle
+        run: python tests/create_smoke_model.py
+
       - name: Compile-check source files
         run: python -m py_compile src/api.py src/monitor_and_retrain.py
 
       - name: Run smoke tests
-        run: pytest -v tests/test.py
+        run: python -m pytest -v tests/test.py
+
+      - name: Upload smoke-test model bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-test-model
+          path: models/lgbm_model_bundle.joblib
 
   docker-build:
     runs-on: ubuntu-latest
@@ -43,6 +52,12 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+
+      - name: Download smoke-test model bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: smoke-test-model
+          path: models
 
       - name: Build Docker image
         run: docker build -t upi-fraud-detection-api:ci .
