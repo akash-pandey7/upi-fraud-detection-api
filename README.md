@@ -93,7 +93,10 @@ On every push or pull request to `main`/`master`, `.github/workflows/ci.yml`:
 ├── models/                       # Serialized 22-feature LightGBM bundle
 ├── src/
 │   ├── api.py                    # FastAPI inference service
-│   └── monitor_and_retrain.py    # Evidently drift check & INR cost-gate retraining
+│   ├── monitor_and_retrain.py    # Evidently drift check & INR cost-gate retraining
+│   ├── simulator.py              # Replay normal and drifted streams against the API and log predictions
+│   ├── split_dataset.py          # Clean the raw dataset and split into training, validation, normal and drifted
+│   └── train.py                  # Train the model
 ├── tests/test.py                 # Pytest smoke suite
 ├── Dockerfile
 ├── docker-compose.yml
